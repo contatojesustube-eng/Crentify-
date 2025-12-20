@@ -9,7 +9,7 @@ import { AppView, User, BibleUploadFormat, Post, Community, Article, StaticPage,
 import { MOCK_USER, GENESIS_SAMPLE, INITIAL_COMMUNITIES, INITIAL_ARTICLES, ADMIN_EMAILS, INITIAL_STATIC_PAGES } from './mockData';
 import { 
   CrentifyHome, BibleReader, PrayerRoom, 
-  Marketplace, AdminPanel, Profile, CommunitiesView, PublicLanding, ArticleReader, PublicBibleView, EditorialPanel, CreatePostModal, PublicStaticPage,
+  Marketplace, AdminPanel, Profile, PublicLanding, ArticleReader, PublicBibleView, EditorialPanel, CreatePostModal, PublicStaticPage,
   Button, TasksView
 } from './components/Views';
 import { loadBibleFromDB, saveBibleToDB } from './utils/db';
