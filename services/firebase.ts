@@ -76,10 +76,16 @@ export const logoutUser = async () => {
   await signOut(auth);
 };
 
-// --- POSTS (FEED & ORAÇÃO) ---
+// --- POSTS ---
 
-// Updated mediaType to include 'document' to fix type mismatch in App.tsx
-export const createPost = async (content: string, user: User, mediaUrl?: string, mediaType?: 'image'|'video'|'audio'|'document', category?: PostCategory, extraData?: any) => {
+export const createPost = async (
+  content: string, 
+  user: User, 
+  mediaUrl?: string, 
+  mediaType?: 'image'|'video'|'audio'|'document', 
+  category?: PostCategory, 
+  extraData?: any
+) => {
   await addDoc(collection(db, "posts"), {
     author: user,
     content,
@@ -88,7 +94,7 @@ export const createPost = async (content: string, user: User, mediaUrl?: string,
     category: category || 'GERAL',
     likes: 0,
     commentsList: [],
-    timestamp: new Date().toISOString(),
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     createdAt: serverTimestamp(),
     ...extraData
   });
