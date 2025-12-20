@@ -6,7 +6,8 @@ import {
   Search, Bell, PlusCircle, CheckCircle, Clock, Loader2, FileText, AlertCircle,
   ChevronDown, X, ChevronRight, ChevronLeft, Image as ImageIcon, Copy, Bookmark, Edit3, Download, Check, CheckSquare, Square, LogOut,
   MoreVertical, ThumbsUp, MapPin, ListChecks, ArrowLeft, Trash2, Calendar as CalendarIcon, Video, Mic, Paperclip, MessageSquare, Users, Eye, EyeOff, UserPlus, UserCheck, Lock, HandHeart, Camera, Link as LinkIcon, Database, HardDriveDownload, HardDriveUpload, Menu, Globe, BookOpen, Highlighter, PenTool, Hash, Layout, Plus, Save, Sparkles, Wand2, RefreshCw, Home, XCircle, Mail, FileWarning, Scale,
-  Bold, Italic, Underline, List, ListOrdered, AlignLeft, AlignCenter, AlignRight, Heading1, Heading2, Heading3, Code, Type, Quote, Filter, CheckCheck, Share, ExternalLink, CalendarPlus
+  Bold, Italic, Underline, List, ListOrdered, AlignLeft, AlignCenter, AlignRight, Heading1, Heading2, Heading3, Code, Type, Quote, Filter, CheckCheck, Share, ExternalLink, CalendarPlus,
+  Trophy, BookmarkCheck
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { GoogleGenAI } from "@google/genai";
@@ -52,7 +53,15 @@ const FeedMedia: React.FC<{ type: 'image' | 'video' | 'audio' | 'document', url:
   return (
     <div className="mt-2 mb-3 rounded-xl overflow-hidden border border-white/10 bg-black/40">
       {type === 'image' && <img src={url} alt="Post media" className="w-full h-auto max-h-[500px] object-contain bg-crentify-bg" />}
-      {type === 'video' && <video ref={mediaRef} src={url} controls className="w-full h-auto max-h-[500px]" />}
+      {type === 'video' && (
+        <video 
+          ref={mediaRef} 
+          src={url} 
+          controls 
+          playsInline
+          className="w-full h-auto max-h-[500px] block" 
+        />
+      )}
       {type === 'audio' && (
           <div className="p-4 flex flex-col gap-2 bg-crentify-card/80">
             <div className="flex items-center gap-3 mb-1">
@@ -84,7 +93,7 @@ const FeedMedia: React.FC<{ type: 'image' | 'video' | 'audio' | 'document', url:
 };
 
 // ============================================================================
-// BÍBLIA READER (LOGGED IN)
+// BÍBLIA READER (LOGGED IN) - RESTAURAÇÃO DE GESTÃO DE LEITURA
 // ============================================================================
 
 export const BibleReader: React.FC<{
@@ -96,7 +105,7 @@ export const BibleReader: React.FC<{
 }> = ({ data, isLoading, user, onUpdateUser, onShareToFeed }) => {
   const [selectedBook, setSelectedBook] = useState(0);
   const [selectedChapter, setSelectedChapter] = useState(0);
-  const [showBookOptions, setShowBookOptions] = useState(false);
+  const [showReadingStats, setShowReadingStats] = useState(false);
   const [activeVerse, setActiveVerse] = useState<{number: number, text: string} | null>(null);
   const [verseNote, setVerseNote] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -115,14 +124,43 @@ export const BibleReader: React.FC<{
   const favorites = bibleData.favorites || [];
   const notes = bibleData.notes || {};
 
-  const isRead = readChapters.includes(getChapterKey(currentBook.name, currentChapterData.number));
+  // Cálculos de Progresso
+  const totalChaptersInBible = data.books.reduce((acc, b) => acc + b.chapters.length, 0);
+  const totalReadOverall = readChapters.length;
+  const bibleProgress = Math.round((totalReadOverall / totalChaptersInBible) * 100) || 0;
 
-  const toggleReadStatus = () => {
+  const currentBookTotalChapters = currentBook.chapters.length;
+  const readInCurrentBook = currentBook.chapters.filter(c => 
+    readChapters.includes(getChapterKey(currentBook.name, c.number))
+  ).length;
+  const bookProgress = Math.round((readInCurrentBook / currentBookTotalChapters) * 100) || 0;
+
+  const isCurrentChapterRead = readChapters.includes(getChapterKey(currentBook.name, currentChapterData.number));
+
+  const toggleChapterRead = (bookName: string, chapterNum: number) => {
+     const key = getChapterKey(bookName, chapterNum);
      let newReadChapters = [...readChapters];
-     const key = getChapterKey(currentBook.name, currentChapterData.number);
-     if (isRead) newReadChapters = newReadChapters.filter(k => k !== key);
+     if (newReadChapters.includes(key)) newReadChapters = newReadChapters.filter(k => k !== key);
      else newReadChapters.push(key);
      onUpdateUser({ ...user, bibleData: { ...bibleData, readChapters: newReadChapters } });
+  };
+
+  const markFullBookAsRead = () => {
+    let newReadChapters = [...readChapters];
+    currentBook.chapters.forEach(c => {
+      const key = getChapterKey(currentBook.name, c.number);
+      if (!newReadChapters.includes(key)) newReadChapters.push(key);
+    });
+    onUpdateUser({ ...user, bibleData: { ...bibleData, readChapters: newReadChapters } });
+  };
+
+  const unmarkFullBookAsRead = () => {
+    let newReadChapters = [...readChapters];
+    currentBook.chapters.forEach(c => {
+      const key = getChapterKey(currentBook.name, c.number);
+      newReadChapters = newReadChapters.filter(k => k !== key);
+    });
+    onUpdateUser({ ...user, bibleData: { ...bibleData, readChapters: newReadChapters } });
   };
 
   const generateImage = async (): Promise<string | null> => {
@@ -147,6 +185,7 @@ export const BibleReader: React.FC<{
 
   return (
     <div className="h-full flex flex-col bg-crentify-bg relative pb-20">
+       {/* Header com Progresso */}
        <div className="p-4 border-b border-white/10 flex flex-col gap-4 sticky top-0 bg-crentify-card z-20 shadow-md">
           <div className="flex justify-between items-center">
              <div className="flex gap-2 overflow-x-auto no-scrollbar flex-1 mr-2">
@@ -157,21 +196,114 @@ export const BibleReader: React.FC<{
                     {currentBook?.chapters.map((c, i) => <option key={i} value={i}>Capítulo {c.number}</option>)}
                 </select>
              </div>
-             <Button variant="outline" className="h-9 px-3" onClick={() => setShowBookOptions(!showBookOptions)}><MoreVertical className="w-4 h-4"/></Button>
+             <Button variant="outline" className="h-9 px-3" onClick={() => setShowReadingStats(!showReadingStats)}>
+               {showReadingStats ? <X className="w-4 h-4"/> : <BookmarkCheck className="w-4 h-4"/>}
+             </Button>
           </div>
+
+          {!showReadingStats && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-white/40">
+                <span>Progresso em {currentBook.name}</span>
+                <span className="text-crentify-gold">{bookProgress}%</span>
+              </div>
+              <div className="h-1.5 bg-white/5 rounded-full overflow-hidden border border-white/5">
+                <div className="h-full bg-crentify-gold transition-all duration-500" style={{ width: `${bookProgress}%` }} />
+              </div>
+            </div>
+          )}
        </div>
 
-       <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          <h2 className="text-3xl font-serif font-bold text-center mb-8 text-crentify-gold">{currentBook?.name} {currentChapterData?.number}</h2>
-          {currentChapterData?.verses.map(v => (
-             <div key={v.number} className="group relative leading-relaxed p-3 rounded-xl transition-all hover:bg-white/5 cursor-pointer" onClick={() => { setActiveVerse(v); setVerseNote(notes[getVerseKey(currentBook.name, currentChapterData.number, v.number)] || ''); }}>
-                <span className="text-crentify-gold/50 text-xs font-bold mr-2">{v.number}</span>
-                <span className="text-lg">{v.text}</span>
-             </div>
-          ))}
-          <div className="flex justify-between gap-4 mt-12 pt-8 border-t border-white/10">
-             <Button variant="outline" onClick={toggleReadStatus} className="flex-1">{isRead ? "✓ Lido" : "Marcar como Lido"}</Button>
-          </div>
+       {/* Conteúdo: Leitura ou Gestão */}
+       <div className="flex-1 overflow-y-auto no-scrollbar">
+          {showReadingStats ? (
+            <div className="p-6 space-y-8">
+               {/* Resumo Geral */}
+               <Card className="p-6 bg-gradient-to-br from-white/5 to-transparent border-white/5">
+                  <div className="flex items-center gap-4 mb-6">
+                    <div className="w-12 h-12 bg-crentify-gold/10 rounded-2xl flex items-center justify-center text-crentify-gold">
+                      <Trophy className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-bold font-serif">Meta Espiritual</h3>
+                      <p className="text-xs text-white/40 uppercase tracking-widest">Plano de Leitura Bíblica</p>
+                    </div>
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-4 mb-6">
+                    <div className="bg-black/20 p-4 rounded-xl border border-white/5">
+                      <p className="text-[10px] font-bold text-white/30 uppercase mb-1">Total Lidos</p>
+                      <p className="text-2xl font-bold">{totalReadOverall} <span className="text-xs text-white/20 font-normal">/ {totalChaptersInBible}</span></p>
+                    </div>
+                    <div className="bg-black/20 p-4 rounded-xl border border-white/5">
+                      <p className="text-[10px] font-bold text-white/30 uppercase mb-1">Conclusão</p>
+                      <p className="text-2xl font-bold text-crentify-gold">{bibleProgress}%</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="h-2 bg-white/10 rounded-full overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-crentify-gold to-yellow-600" style={{ width: `${bibleProgress}%` }} />
+                    </div>
+                    <p className="text-center text-[10px] text-white/30 font-bold uppercase tracking-widest">
+                      {bibleProgress < 100 ? 'Continue firme na jornada!' : 'Parabéns! Bíblia completa!'}
+                    </p>
+                  </div>
+               </Card>
+
+               {/* Gestão do Livro */}
+               <div>
+                  <div className="flex justify-between items-end mb-4">
+                    <div>
+                      <h4 className="font-bold font-serif text-xl">{currentBook.name}</h4>
+                      <p className="text-xs text-white/40 uppercase tracking-widest">{readInCurrentBook} de {currentBookTotalChapters} capítulos lidos</p>
+                    </div>
+                    <div className="flex gap-2">
+                      {bookProgress < 100 ? (
+                        <button onClick={markFullBookAsRead} className="text-[10px] font-bold uppercase tracking-tighter text-emerald-400 hover:underline">Marcar tudo</button>
+                      ) : (
+                        <button onClick={unmarkFullBookAsRead} className="text-[10px] font-bold uppercase tracking-tighter text-red-400 hover:underline">Desmarcar tudo</button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-5 sm:grid-cols-8 gap-2">
+                    {currentBook.chapters.map(chap => {
+                      const isRead = readChapters.includes(getChapterKey(currentBook.name, chap.number));
+                      return (
+                        <button 
+                          key={chap.number}
+                          onClick={() => toggleChapterRead(currentBook.name, chap.number)}
+                          className={`aspect-square rounded-xl border flex flex-col items-center justify-center transition-all ${isRead ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400' : 'bg-white/5 border-white/10 text-white/40 hover:bg-white/10'}`}
+                        >
+                          <span className="text-xs font-bold">{chap.number}</span>
+                          {isRead && <Check className="w-2.5 h-2.5 mt-0.5" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+               </div>
+            </div>
+          ) : (
+            <div className="p-6 space-y-4">
+               <h2 className="text-3xl font-serif font-bold text-center mb-8 text-crentify-gold">{currentBook?.name} {currentChapterData?.number}</h2>
+               {currentChapterData?.verses.map(v => (
+                  <div key={v.number} className="group relative leading-relaxed p-3 rounded-xl transition-all hover:bg-white/5 cursor-pointer" onClick={() => { setActiveVerse(v); setVerseNote(notes[getVerseKey(currentBook.name, currentChapterData.number, v.number)] || ''); }}>
+                     <span className="text-crentify-gold/50 text-xs font-bold mr-2">{v.number}</span>
+                     <span className="text-lg">{v.text}</span>
+                  </div>
+               ))}
+               <div className="flex justify-between gap-4 mt-12 pt-8 border-t border-white/10">
+                  <Button 
+                    variant={isCurrentChapterRead ? "secondary" : "primary"} 
+                    onClick={() => toggleChapterRead(currentBook.name, currentChapterData.number)} 
+                    className="flex-1"
+                  >
+                    {isCurrentChapterRead ? "✓ Lido" : "Marcar como Lido"}
+                  </Button>
+               </div>
+            </div>
+          )}
        </div>
 
        {activeVerse && (
@@ -200,7 +332,7 @@ export const BibleReader: React.FC<{
 };
 
 // ============================================================================
-// BÍBLIA PÚBLICA (GATED)
+// BÍBLIA PÚBLICA (VISUALIZAÇÃO DE CONTEÚDO)
 // ============================================================================
 
 export const PublicBibleView: React.FC<{
@@ -209,14 +341,14 @@ export const PublicBibleView: React.FC<{
   onBack: () => void;
   onLoginClick: () => void;
 }> = ({ data, isLoading, onBack, onLoginClick }) => {
-  const [selectedBook, setSelectedBook] = useState<number | null>(null);
-  const [selectedChapter, setSelectedChapter] = useState(0);
+  const [selectedBookIndex, setSelectedBookIndex] = useState<number | null>(null);
+  const [selectedChapterIndex, setSelectedChapterIndex] = useState(0);
 
   if (isLoading) return <div className="h-screen bg-crentify-bg flex items-center justify-center text-white"><Loader2 className="animate-spin text-crentify-gold w-8 h-8"/></div>;
   if (!data?.books?.length) return <div className="p-10 text-center text-white/50">Nenhuma bíblia disponível publicamente.</div>;
 
-  const currentBook = selectedBook !== null ? data.books[selectedBook] : null;
-  const currentChapterData = currentBook?.chapters[selectedChapter];
+  const currentBook = selectedBookIndex !== null ? data.books[selectedBookIndex] : null;
+  const currentChapterData = currentBook?.chapters[selectedChapterIndex];
 
   return (
     <div className="min-h-screen flex flex-col bg-crentify-bg text-white">
@@ -229,14 +361,14 @@ export const PublicBibleView: React.FC<{
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {selectedBook === null ? (
+        {selectedBookIndex === null ? (
           <div className="p-6 max-w-4xl mx-auto">
-            <h1 className="text-3xl font-serif font-bold text-center mb-8">Selecione um Livro</h1>
+            <h1 className="text-3xl font-serif font-bold text-center mb-8">As Escrituras</h1>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
               {data.books.map((book, idx) => (
                 <button 
                   key={book.name} 
-                  onClick={() => setSelectedBook(idx)}
+                  onClick={() => setSelectedBookIndex(idx)}
                   className="bg-crentify-card/50 border border-white/5 p-4 rounded-xl font-bold hover:border-crentify-gold hover:bg-white/5 transition-all text-sm"
                 >
                   {book.name}
@@ -248,14 +380,14 @@ export const PublicBibleView: React.FC<{
           <div className="p-6 max-w-3xl mx-auto w-full">
             <div className="flex flex-col gap-6 mb-10">
                <div className="flex items-center justify-between border-b border-white/5 pb-4">
-                  <button onClick={() => setSelectedBook(null)} className="text-xs font-bold text-white/40 uppercase tracking-widest flex items-center gap-1 hover:text-white">
+                  <button onClick={() => { setSelectedBookIndex(null); setSelectedChapterIndex(0); }} className="text-xs font-bold text-white/40 uppercase tracking-widest flex items-center gap-1 hover:text-white">
                     <ChevronLeft className="w-3 h-3"/> Mudar Livro
                   </button>
                   <div className="flex gap-2">
                     <select 
                       className="bg-black/30 p-2 rounded-lg border border-white/10 text-xs outline-none" 
-                      value={selectedChapter} 
-                      onChange={e => setSelectedChapter(Number(e.target.value))}
+                      value={selectedChapterIndex} 
+                      onChange={e => setSelectedChapterIndex(Number(e.target.value))}
                     >
                       {currentBook?.chapters.map((c, i) => (
                         <option key={i} value={i}>Capítulo {c.number}</option>
@@ -278,8 +410,10 @@ export const PublicBibleView: React.FC<{
 
             <div className="mt-16 p-8 bg-crentify-card/50 rounded-3xl border border-white/5 text-center">
               <Sparkles className="w-8 h-8 text-crentify-gold mx-auto mb-4" />
-              <h3 className="text-xl font-serif font-bold mb-2">Quer ferramentas de estudo?</h3>
-              <p className="text-sm text-white/50 mb-6 max-w-md mx-auto">Crie sua conta para fazer anotações, salvar versículos favoritos, acompanhar seu progresso de leitura e compartilhar versículos com imagens personalizadas.</p>
+              <h3 className="text-xl font-serif font-bold mb-2">Deseja estudar com profundidade?</h3>
+              <p className="text-sm text-white/50 mb-6 max-w-md mx-auto">
+                Faça login para salvar versículos, acompanhar sua leitura, criar anotações espirituais e compartilhar cards personalizados com seus irmãos.
+              </p>
               <Button onClick={onLoginClick}>Criar Conta ou Entrar</Button>
             </div>
           </div>
@@ -378,7 +512,7 @@ export const TasksView: React.FC<{
       {isAdding && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
           <Card className="w-full max-w-md p-6 bg-crentify-card border border-white/10 shadow-2xl">
-            <h3 className="text-xl font-bold font-serif mb-6 flex items-center gap-2">
+            <h3 className="text-xl font-bold font-serif mb-6 flex items-center gap-2 text-white">
               <CalendarPlus className="text-crentify-gold"/> Nova Tarefa ou Evento
             </h3>
             <div className="space-y-4">
@@ -489,7 +623,7 @@ export const PrayerRoom: React.FC<{
 };
 
 // ============================================================================
-// POSTAGEM E MODAL
+// POSTAGEM E MODAL (CORREÇÃO DE PERSISTÊNCIA BASE64)
 // ============================================================================
 
 export const CreatePostModal: React.FC<{
@@ -510,20 +644,56 @@ export const CreatePostModal: React.FC<{
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'video' | 'audio' | 'document') => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 150 * 1024 * 1024) {
-      alert("O arquivo é muito grande. O limite máximo é 150MB.");
+    
+    // Limite preventivo: Firestore tem limite de 1MB por documento.
+    if (file.size > 800 * 1024) {
+      alert("Para este protótipo, o arquivo deve ter menos de 800KB para caber no banco de dados. Tente um vídeo/áudio mais curto.");
       return;
     }
+
     setMediaFile(file);
     setMediaType(type);
     setMediaPreview(URL.createObjectURL(file));
   };
 
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = error => reject(error);
+    });
+  };
+
   const handleSubmit = async () => {
     if (!content.trim() && !mediaFile) return;
     setIsUploading(true);
-    await new Promise(r => setTimeout(r, 800));
-    onPostCreate({ id: Date.now().toString(), author: user, content, likes: 0, comments: 0, timestamp: 'Agora', mediaUrl: mediaPreview || undefined, mediaType, fileName: mediaFile?.name, category });
+    
+    let finalMediaUrl = undefined;
+    if (mediaFile) {
+        try {
+            finalMediaUrl = await fileToBase64(mediaFile);
+        } catch (err) {
+            console.error("Erro ao converter arquivo para Base64:", err);
+            alert("Erro ao processar o arquivo de mídia.");
+            setIsUploading(false);
+            return;
+        }
+    }
+
+    onPostCreate({ 
+      id: Date.now().toString(), 
+      author: user, 
+      content, 
+      likes: 0, 
+      comments: 0, 
+      timestamp: 'Agora', 
+      mediaUrl: finalMediaUrl, 
+      mediaType, 
+      fileName: mediaFile?.name, 
+      category 
+    });
+    
     setIsUploading(false);
     onClose();
     setContent('');
@@ -747,7 +917,7 @@ export const Profile: React.FC<{
 };
 
 // ============================================================================
-// PÁGINAS PÚBLICAS RE-IMPLEMENTADAS
+// PÁGINAS PÚBLICAS
 // ============================================================================
 
 export const PublicLanding: React.FC<any> = ({ onLoginClick, onReadArticle, onOpenPublicBible, onNavigate, articles, appLogo }) => (
@@ -783,26 +953,29 @@ export const PublicLanding: React.FC<any> = ({ onLoginClick, onReadArticle, onOp
            <button onClick={() => onNavigate(AppView.PUBLIC_CONTENT_POLICY)} className="hover:text-crentify-gold transition-colors">Política de Conteúdo</button>
            <button onClick={() => onNavigate(AppView.PUBLIC_MODERATION)} className="hover:text-crentify-gold transition-colors">Moderação</button>
         </div>
-        <p className="text-white/20">@2025 CRENTIFY TODOS OS DIREITOS RESERVADOS.</p>
+        <p className="text-white/20 uppercase tracking-[.2em] font-bold">@2025 CRENTIFY TODOS OS DIREITOS RESERVADOS.</p>
      </footer>
   </div>
 );
 
 export const PublicStaticPage: React.FC<any> = ({ title, icon: Icon, onBack, onLoginClick, content }) => (
-    <div className="min-h-screen bg-crentify-bg text-white">
+    <div className="min-h-screen bg-crentify-bg text-white flex flex-col">
       <header className="p-4 border-b border-white/10 sticky top-0 bg-crentify-bg/90 backdrop-blur z-50 flex justify-between items-center">
-        <button onClick={onBack} className="flex items-center gap-2 text-white/60 hover:text-white"><ArrowLeft className="w-4 h-4"/> Voltar</button>
+        <button onClick={onBack} className="flex items-center gap-2 text-white/60 hover:text-white transition-colors"><ArrowLeft className="w-4 h-4"/> Voltar</button>
         <button onClick={onLoginClick} className="bg-white/10 px-4 py-2 rounded-full text-xs font-bold hover:bg-white/20 transition-all">Entrar</button>
       </header>
-      <div className="max-w-3xl mx-auto px-6 py-12">
+      <div className="max-w-3xl mx-auto px-6 py-12 flex-1">
         <div className="flex items-center gap-4 mb-8">
           <div className="w-12 h-12 bg-white/10 rounded-xl flex items-center justify-center text-crentify-gold"><Icon className="w-6 h-6" /></div>
           <h1 className="text-3xl font-serif font-bold">{title}</h1>
         </div>
-        <div className="prose prose-invert max-w-none p-8 rounded-2xl border border-white/5 bg-crentify-card/30">
+        <div className="prose prose-invert max-w-none p-8 rounded-3xl border border-white/5 bg-crentify-card/30 leading-relaxed text-white/80">
           <div dangerouslySetInnerHTML={{ __html: content }} />
         </div>
       </div>
+      <footer className="border-t border-white/10 py-8 px-4 bg-black/10 text-center text-[10px] text-white/20">
+         @2025 CRENTIFY TODOS OS DIREITOS RESERVADOS.
+      </footer>
     </div>
 );
 

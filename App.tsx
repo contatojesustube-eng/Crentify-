@@ -34,7 +34,6 @@ export default function App() {
   const [bibleData, setBibleData] = useState<BibleUploadFormat>(GENESIS_SAMPLE);
   const [isBibleLoading, setIsBibleLoading] = useState(true);
   
-  // Tarefas e Calendário
   const [tasks, setTasks] = useState<Task[]>(() => {
     const saved = localStorage.getItem('crentify_tasks');
     return saved ? JSON.parse(saved) : [];
@@ -45,7 +44,6 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
 
-  // Persistência de tarefas
   useEffect(() => {
     localStorage.setItem('crentify_tasks', JSON.stringify(tasks));
   }, [tasks]);
@@ -70,13 +68,14 @@ export default function App() {
               userData.isAdmin = true;
           }
           setCurrentUser(userData);
-          setCurrentView(AppView.CRENTIFY);
+          // Only switch to Home if we are not explicitly on a public article or bible view
+          setCurrentView(prev => (prev === AppView.LOGIN || prev === AppView.PUBLIC_LANDING) ? AppView.CRENTIFY : prev);
         } catch (error) {
           setCurrentView(AppView.CRENTIFY);
         }
       } else {
         setCurrentUser(null);
-        setCurrentView(AppView.PUBLIC_LANDING);
+        // Do not force redirect if user is viewing a public static page
       }
       setAuthLoading(false);
     });
@@ -164,14 +163,22 @@ export default function App() {
     alert("Post agendado para hoje em suas Tarefas!");
   };
 
+  const renderStaticPage = (id: string, icon: any) => {
+      const page = staticPages.find(p => p.id === id);
+      if(!page) return <div className="p-20 text-center text-white/50">Página não encontrada</div>;
+      return <PublicStaticPage title={page.title} icon={icon} onBack={() => setCurrentView(AppView.PUBLIC_LANDING)} onLoginClick={() => setCurrentView(AppView.LOGIN)} content={page.content} />;
+  }
+
   const renderContent = () => {
+    if (!currentUser) return null; // Should not reach here if not logged in
+
     switch (currentView) {
       case AppView.CRENTIFY: return <CrentifyHome onViewChange={setCurrentView} posts={globalPosts} onUserClick={()=>{}} onPostCreateTrigger={() => setIsCreatePostOpen(true)} appLogo={appLogo} onSaveToCalendar={handleSavePostToCalendar} />;
-      case AppView.BIBLE: return <BibleReader data={bibleData} isLoading={isBibleLoading} user={currentUser!} onUpdateUser={handleUpdateUser} onShareToFeed={async (c, img) => { if(currentUser) { await createPost(c, currentUser, img, img ? 'image' : undefined, 'ESTUDO'); alert("Versículo compartilhado no feed!"); setCurrentView(AppView.CRENTIFY); } }} />;
-      case AppView.PRAYER: return <PrayerRoom posts={globalPosts} user={currentUser!} onPostCreate={(content, cat) => handlePostCreate({content, category: cat})} onPostUpdate={updatePost} />;
-      case AppView.TASKS: return <TasksView user={currentUser!} tasks={tasks} onAddTask={handleAddTask} onToggleTask={handleToggleTask} onDeleteTask={handleDeleteTask} />;
+      case AppView.BIBLE: return <BibleReader data={bibleData} isLoading={isBibleLoading} user={currentUser} onUpdateUser={handleUpdateUser} onShareToFeed={async (c, img) => { await createPost(c, currentUser, img, img ? 'image' : undefined, 'ESTUDO'); alert("Versículo compartilhado no feed!"); setCurrentView(AppView.CRENTIFY); }} />;
+      case AppView.PRAYER: return <PrayerRoom posts={globalPosts} user={currentUser} onPostCreate={(content, cat) => handlePostCreate({content, category: cat})} onPostUpdate={updatePost} />;
+      case AppView.TASKS: return <TasksView user={currentUser} tasks={tasks} onAddTask={handleAddTask} onToggleTask={handleToggleTask} onDeleteTask={handleDeleteTask} />;
       case AppView.MARKETPLACE: return <Marketplace />;
-      case AppView.PROFILE: return <Profile user={currentUser!} posts={globalPosts} onLogout={() => { logoutUser(); setCurrentView(AppView.PUBLIC_LANDING); }} isMe={true} onUpdateUser={handleUpdateUser} onViewChange={setCurrentView} onSaveToCalendar={handleSavePostToCalendar} />;
+      case AppView.PROFILE: return <Profile user={currentUser} posts={globalPosts} onLogout={() => { logoutUser(); setCurrentView(AppView.PUBLIC_LANDING); }} isMe={true} onUpdateUser={handleUpdateUser} onViewChange={setCurrentView} onSaveToCalendar={handleSavePostToCalendar} />;
       case AppView.ADMIN: return currentUser?.isAdmin ? <AdminPanel currentUser={currentUser} onBibleUpload={setBibleData} bibleData={bibleData} onExportBackup={()=>{}} onImportBackup={()=>{}} /> : null;
       case AppView.ADMIN_EDITORIAL: return currentUser?.isAdmin ? <EditorialPanel currentUser={currentUser} articles={articles} onUpdateArticles={setArticles} appLogo={appLogo} onUpdateLogo={handleUpdateLogo} staticPages={staticPages} onUpdateStaticPages={setStaticPages} /> : null;
       default: return <CrentifyHome onViewChange={setCurrentView} posts={globalPosts} onUserClick={()=>{}} onPostCreateTrigger={() => setIsCreatePostOpen(true)} appLogo={appLogo} onSaveToCalendar={handleSavePostToCalendar} />;
@@ -180,10 +187,17 @@ export default function App() {
 
   if (authLoading) return <div className="h-screen bg-crentify-bg flex items-center justify-center"><Loader2 className="animate-spin text-crentify-gold"/></div>;
 
-  // Render Public Layers
-  if (currentView === AppView.PUBLIC_LANDING) return <PublicLanding onLoginClick={() => setCurrentView(AppView.LOGIN)} onReadArticle={(a) => { setSelectedArticle(a); setCurrentView(AppView.PUBLIC_ARTICLE); }} onOpenPublicBible={() => setCurrentView(AppView.PUBLIC_BIBLE)} onNavigate={setCurrentView} articles={articles} appLogo={appLogo} />;
+  // Handle Public Views first - this prevents leak to logged shell
+  if (currentView === AppView.PUBLIC_LANDING) return <PublicLanding onLoginClick={() => setCurrentView(AppView.LOGIN)} onReadArticle={(a: Article) => { setSelectedArticle(a); setCurrentView(AppView.PUBLIC_ARTICLE); }} onOpenPublicBible={() => setCurrentView(AppView.PUBLIC_BIBLE)} onNavigate={setCurrentView} articles={articles} appLogo={appLogo} />;
   if (currentView === AppView.PUBLIC_ARTICLE && selectedArticle) return <ArticleReader article={selectedArticle} onBack={() => setCurrentView(AppView.PUBLIC_LANDING)} onLoginClick={() => setCurrentView(AppView.LOGIN)} />;
   if (currentView === AppView.PUBLIC_BIBLE) return <PublicBibleView data={bibleData} isLoading={isBibleLoading} onBack={() => setCurrentView(AppView.PUBLIC_LANDING)} onLoginClick={() => setCurrentView(AppView.LOGIN)} />;
+  
+  if (currentView === AppView.PUBLIC_ABOUT) return renderStaticPage('page_about', Info);
+  if (currentView === AppView.PUBLIC_CONTACT) return renderStaticPage('page_contact', Mail);
+  if (currentView === AppView.PUBLIC_TERMS) return renderStaticPage('page_terms', FileWarning);
+  if (currentView === AppView.PUBLIC_PRIVACY) return renderStaticPage('page_privacy', Lock);
+  if (currentView === AppView.PUBLIC_CONTENT_POLICY) return renderStaticPage('page_content_policy', Layout);
+  if (currentView === AppView.PUBLIC_MODERATION) return renderStaticPage('page_moderation', Shield);
   
   if (currentView === AppView.LOGIN) return (
     <div className="min-h-screen bg-crentify-bg flex items-center justify-center p-4">
@@ -207,12 +221,17 @@ export default function App() {
     </div>
   );
 
+  // If user is not logged in and currentView is none of the public ones, force Landing
+  if (!currentUser) {
+    return <PublicLanding onLoginClick={() => setCurrentView(AppView.LOGIN)} onReadArticle={(a: Article) => { setSelectedArticle(a); setCurrentView(AppView.PUBLIC_ARTICLE); }} onOpenPublicBible={() => setCurrentView(AppView.PUBLIC_BIBLE)} onNavigate={setCurrentView} articles={articles} appLogo={appLogo} />;
+  }
+
+  // Shell for Logged-In Users
   return (
     <div className="min-h-screen bg-crentify-bg text-white flex justify-center selection:bg-crentify-gold selection:text-black">
-      <CreatePostModal isOpen={isCreatePostOpen} onClose={() => setIsCreatePostOpen(false)} user={currentUser!} onPostCreate={handlePostCreate} />
+      <CreatePostModal isOpen={isCreatePostOpen} onClose={() => setIsCreatePostOpen(false)} user={currentUser} onPostCreate={handlePostCreate} />
       
       <div className="w-full max-w-7xl flex flex-col md:flex-row h-screen overflow-hidden">
-        {/* Menu Lateral Desktop */}
         <header className="hidden md:flex w-[280px] flex-col justify-between border-r border-white/5 p-6 bg-black/10 backdrop-blur-xl">
           <div className="space-y-8">
             <div className="flex items-center gap-3 px-3">
@@ -231,12 +250,10 @@ export default function App() {
           <button onClick={() => { logoutUser(); setCurrentView(AppView.PUBLIC_LANDING); }} className="flex items-center gap-4 w-full p-4 rounded-2xl hover:bg-red-500/10 text-red-400 transition-all font-bold text-sm uppercase tracking-widest"><LogOut className="w-5 h-5"/> Sair</button>
         </header>
 
-        {/* Área de Conteúdo Central */}
         <main className="flex-1 h-full overflow-y-auto no-scrollbar relative bg-crentify-bg/50 border-x border-white/5">
              {renderContent()}
         </main>
 
-        {/* Barra de Navegação Mobile */}
         <nav className="md:hidden fixed bottom-0 w-full bg-crentify-card/90 backdrop-blur-2xl border-t border-white/10 flex justify-around py-3 px-2 z-50 rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
           <button onClick={() => setCurrentView(AppView.CRENTIFY)} className={`p-2 rounded-xl transition-all ${currentView === AppView.CRENTIFY ? 'text-crentify-gold bg-crentify-gold/10' : 'text-white/40'}`}><Home className="w-6 h-6"/></button>
           <button onClick={() => setCurrentView(AppView.BIBLE)} className={`p-2 rounded-xl transition-all ${currentView === AppView.BIBLE ? 'text-crentify-gold bg-crentify-gold/10' : 'text-white/40'}`}><BookOpen className="w-6 h-6"/></button>
